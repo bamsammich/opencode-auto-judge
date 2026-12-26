@@ -403,6 +403,31 @@ export function latestUserMessageID(messages: readonly unknown[]): string | unde
   return id
 }
 
+/** Upper bound on the walk from a subagent's session to its root session. */
+export const MAX_SESSION_DEPTH = 16
+
+/**
+ * Messages of the session a person started. An agent writes the prompt of a subagent it
+ * starts, and that prompt is a user message in the subagent's own session, so reading it
+ * there would let an agent authorize its own subagent. Throws when the root cannot be
+ * found, which the evaluator turns into `ask`.
+ */
+export async function rootSessionMessages(
+  sessionID: string,
+  deps: {
+    readonly getParentID: (sessionID: string) => Promise<string | undefined>
+    readonly getMessages: (sessionID: string) => Promise<readonly unknown[]>
+  },
+): Promise<readonly unknown[]> {
+  let current = sessionID
+  for (let depth = 0; depth < MAX_SESSION_DEPTH; depth++) {
+    const parent = await deps.getParentID(current)
+    if (parent === undefined) return deps.getMessages(current)
+    current = parent
+  }
+  throw new Error("subagent sessions nested too deeply")
+}
+
 // ---------------------------------------------------------------- prompt
 
 export interface PendingCall {
