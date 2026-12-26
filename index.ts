@@ -2,7 +2,9 @@ import { appendFileSync, mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
-import { LOG_PREFIX, createEvaluator, resolveOptions } from "./lib.ts"
+import { LOG_PREFIX, createEvaluator, resolveOptions, rootSessionMessages } from "./lib.ts"
+
+type SessionID = Parameters<Plugin.Context["session"]["get"]>[0]["sessionID"]
 
 /**
  * Server plugins have no logger, and their console output is not captured by opencode,
@@ -42,7 +44,12 @@ const plugin = {
     const judge = options.judge
     const evaluator = createEvaluator({
       options,
-      getMessages: async (sessionID) => (await ctx.session.context({ sessionID })) as unknown as readonly unknown[],
+      getMessages: (sessionID) =>
+        rootSessionMessages(sessionID, {
+          getParentID: async (id) => (await ctx.session.get({ sessionID: id as SessionID })).parentID,
+          getMessages: async (id) =>
+            (await ctx.session.context({ sessionID: id as SessionID })) as unknown as readonly unknown[],
+        }),
       judge: judge
         ? async (prompt, signal) => {
             const result = await ctx.experimental.generate.text({ model: judge, prompt }, signal ? { signal } : undefined)

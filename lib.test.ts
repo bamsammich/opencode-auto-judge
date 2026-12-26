@@ -13,6 +13,7 @@ import {
   latestUserMessageID,
   parseDecision,
   resolveOptions,
+  rootSessionMessages,
   type EvaluationEvent,
   type EvaluatorDeps,
   type ResolvedOptions,
@@ -771,5 +772,25 @@ describe("findInlineCode: info flags, process substitution, expansions", () => {
     "ls *.ts",
   ])("ignores %s", (command) => {
     expect(findInlineCode(command)).toBe(false)
+  })
+})
+
+describe("rootSessionMessages", () => {
+  const parents: Record<string, string | undefined> = { root: undefined, child: "root", grandchild: "child", loop: "loop" }
+  const deps = {
+    getParentID: async (id: string) => parents[id],
+    getMessages: async (id: string) => [userMessage(`msg_${id}`, `text of ${id}`)],
+  }
+
+  test("reads a root session's own messages", async () => {
+    expect(collectUserTexts(await rootSessionMessages("root", deps))).toEqual(["text of root"])
+  })
+
+  test("reads the root session's messages for a nested subagent", async () => {
+    expect(collectUserTexts(await rootSessionMessages("grandchild", deps))).toEqual(["text of root"])
+  })
+
+  test("throws when the walk never reaches a root", async () => {
+    await expect(rootSessionMessages("loop", deps)).rejects.toThrow("nested too deeply")
   })
 })
